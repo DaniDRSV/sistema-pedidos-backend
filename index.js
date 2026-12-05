@@ -11,6 +11,7 @@ const userRoutes = require('./src/infrastructure/web/user.routes');
 
 // Middlewares
 const createAuthMiddleware = require('./src/infrastructure/web/middlewares/auth.middleware');
+const correlationMiddleware = require('./src/infrastructure/web/middlewares/correlation.middleware');
 const { errorHandler, notFoundHandler } = require('./src/infrastructure/web/middlewares/error.middleware');
 
 // Security
@@ -78,8 +79,9 @@ const UserController = require('./src/infrastructure/web/user.controller');
 
 const app = express();
 
-app.use(cors());
+app.use(cors({ exposedHeaders: ['x-correlation-id'] }));
 app.use(express.json());
+app.use(correlationMiddleware);
 
 // Repositories instantiation
 const categoryRepository = new CategoryRepositoryPG();
