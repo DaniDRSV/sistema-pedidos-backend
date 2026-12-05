@@ -8,6 +8,7 @@ const productRoutes = require('./src/infrastructure/web/product.routes');
 const orderRoutes = require('./src/infrastructure/web/order.routes');
 const deliveryRoutes = require('./src/infrastructure/web/delivery.routes');
 const userRoutes = require('./src/infrastructure/web/user.routes');
+const healthRoutes = require('./src/infrastructure/web/health.routes');
 
 // Middlewares
 const createAuthMiddleware = require('./src/infrastructure/web/middlewares/auth.middleware');
@@ -201,6 +202,7 @@ app.use('/api/products', productRoutes(productController, authenticate, authoriz
 app.use('/api/orders', orderRoutes(orderController, authenticate, authorizeRoles));
 app.use('/api/deliveries', deliveryRoutes(deliveryController, authenticate, authorizeRoles));
 app.use('/api/users', userRoutes(userController, authenticate, authorizeRoles));
+app.use('/health', healthRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
