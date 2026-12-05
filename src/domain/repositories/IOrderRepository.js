@@ -8,6 +8,7 @@ class IOrderRepository {
   async updateStatus(orderId, status) { throw new Error('Not implemented'); }
   async assignDelivery(orderId, deliveryId, status, changes) { throw new Error('Not implemented'); }
   async clearDeliveryAssignment(orderId) { throw new Error('Not implemented'); }
+  async acceptDelivery(orderId, deliveryId) { throw new Error('Not implemented'); }
 }
 
 module.exports = IOrderRepository;

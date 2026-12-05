@@ -1,10 +1,14 @@
 const AppError = require('../../domain/errors/AppError');
-const { OrderState, OrderStateMachine } = require('../../domain/entities/OrderStateMachine');
+const { silentNotifier } = require('../../domain/ports/IOrderNotifier');
+const { OrderState } = require('../../domain/entities/OrderStateMachine');
+
+const ASSIGNABLE_STATES = [OrderState.EN_PREPARACION, OrderState.LISTO_PARA_DESPACHO];
 
 class AssignOrderToDelivery {
-  constructor({ orderRepository, userRepository }) {
+  constructor({ orderRepository, userRepository, orderNotifier = silentNotifier }) {
     this.orderRepository = orderRepository;
     this.userRepository = userRepository;
+    this.orderNotifier = orderNotifier;
   }
 
   async execute({ orderId, deliveryId }) {
@@ -26,24 +30,20 @@ class AssignOrderToDelivery {
     if (delivery.deliveryProfile && !delivery.deliveryProfile.isAvailable) {
       throw new AppError('El repartidor está marcado como no disponible.', 409);
     }
-    if (order.isTerminal() || order.status === OrderState.EN_CAMINO) {
-      throw new AppError('El pedido ya no puede asignarse a un repartidor.', 409);
+    if (!ASSIGNABLE_STATES.includes(order.status)) {
+      throw new AppError('Solo se asignan repartidores a pedidos en preparación o listos para despacho.', 409);
     }
 
-    if (order.status !== OrderState.EN_PREPARACION) {
-      if (!OrderStateMachine.canTransition(order.status, OrderState.EN_PREPARACION)) {
-        throw new AppError(`No se puede asignar un repartidor cuando el pedido está ${order.status}.`, 409);
-      }
-      order.transitionTo(OrderState.EN_PREPARACION);
-    }
-
+    const previousDeliveryId = order.deliveryId;
     const updated = await this.orderRepository.assignDelivery(
       parsedOrderId,
       parsedDeliveryId,
       order.status,
       { paymentStatus: order.paymentStatus, notes: order.notes }
     );
-    return updated.toResponse();
+    const response = updated.toResponse();
+    this.orderNotifier.orderUpdated(response, previousDeliveryId);
+    return response;
   }
 }
 

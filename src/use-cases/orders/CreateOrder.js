@@ -1,11 +1,13 @@
 const AppError = require('../../domain/errors/AppError');
+const { silentNotifier } = require('../../domain/ports/IOrderNotifier');
 const { calculateTotals } = require('../../domain/services/pricing');
 
 const DELIVERY_FEE = 0;
 
 class CreateOrder {
-  constructor({ orderRepository }) {
+  constructor({ orderRepository, orderNotifier = silentNotifier }) {
     this.orderRepository = orderRepository;
+    this.orderNotifier = orderNotifier;
   }
 
   async execute({ clientId, items, addressId, address, notes, paymentMethod }, options = {}) {
@@ -49,11 +51,10 @@ class CreateOrder {
     };
 
     const normalizedPaymentMethod = String(paymentMethod || 'CASH_ON_DELIVERY').trim().toUpperCase();
-    if (!['CARD', 'CASH_ON_DELIVERY'].includes(normalizedPaymentMethod)) {
-      throw new AppError('El método de pago debe ser CARD o CASH_ON_DELIVERY.', 400);
+    if (normalizedPaymentMethod !== 'CASH_ON_DELIVERY') {
+      throw new AppError('El único método de pago disponible es efectivo contra entrega.', 400);
     }
 
-    const isCardPayment = normalizedPaymentMethod === 'CARD';
     const order = await this.orderRepository.createWithItems(
       {
         clientId,
@@ -62,13 +63,16 @@ class CreateOrder {
         phoneSnapshot: info.phone,
         notes: notes?.trim() || null,
         paymentMethod: normalizedPaymentMethod,
-        paymentStatus: isCardPayment ? 'PAID' : 'PENDING',
-        status: isCardPayment ? 'PAGADO' : 'CREADO'
+        paymentStatus: 'PENDING',
+        status: 'CREADO'
       },
       buildTotals,
       options
     );
-    return order.toResponse();
+    const response = order.toResponse();
+    const detailed = await this.orderRepository.findById(order.id);
+    this.orderNotifier.orderCreated(detailed ? detailed.toResponse() : response);
+    return response;
   }
 }
 

@@ -1,10 +1,11 @@
 const { sendSuccess } = require('./response');
 
 class DeliveryController {
-  constructor({ getDeliveryCouriers, getMyDeliveryOrders, assignOrderToDelivery, startDelivery, completeDelivery, unassignDelivery }) {
+  constructor({ getDeliveryCouriers, getMyDeliveryOrders, assignOrderToDelivery, acceptDelivery, startDelivery, completeDelivery, unassignDelivery }) {
     this.getDeliveryCouriers = getDeliveryCouriers;
     this.getMyDeliveryOrders = getMyDeliveryOrders;
     this.assignOrderToDelivery = assignOrderToDelivery;
+    this.acceptDelivery = acceptDelivery;
     this.startDelivery = startDelivery;
     this.completeDelivery = completeDelivery;
     this.unassignDelivery = unassignDelivery;
@@ -24,6 +25,11 @@ class DeliveryController {
       deliveryId: req.body?.deliveryId
     });
     sendSuccess(res, result, { message: 'Repartidor asignado' });
+  }
+
+  async accept(req, res) {
+    const result = await this.acceptDelivery.execute({ orderId: req.params.id, deliveryId: req.user.id });
+    sendSuccess(res, result, { message: 'Pedido aceptado' });
   }
 
   async start(req, res) {

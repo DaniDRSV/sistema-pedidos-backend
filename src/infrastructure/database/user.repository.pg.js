@@ -24,7 +24,7 @@ const USER_SELECT = `
   ) c ON c.client_id = u.id
   LEFT JOIN (
     SELECT delivery_id,
-      COUNT(*) FILTER (WHERE status IN ('EN_PREPARACION', 'EN_CAMINO'))::int AS active_orders,
+      COUNT(*) FILTER (WHERE status IN ('EN_PREPARACION', 'LISTO_PARA_DESPACHO', 'EN_CAMINO'))::int AS active_orders,
       COUNT(*) FILTER (WHERE status = 'ENTREGADO')::int AS delivered_orders
     FROM orders
     WHERE delivery_id IS NOT NULL

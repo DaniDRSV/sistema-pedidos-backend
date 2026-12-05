@@ -15,6 +15,9 @@ module.exports = (deliveryController, authenticate, authorizeRoles) => {
   router.delete('/orders/:id/assignment', authenticate, authorizeRoles('ADMIN', 'DELIVERY'), (req, res) =>
     deliveryController.unassign(req, res)
   );
+  router.patch('/orders/:id/accept', authenticate, authorizeRoles('DELIVERY'), (req, res) =>
+    deliveryController.accept(req, res)
+  );
   router.patch('/orders/:id/start', authenticate, authorizeRoles('DELIVERY'), (req, res) =>
     deliveryController.start(req, res)
   );

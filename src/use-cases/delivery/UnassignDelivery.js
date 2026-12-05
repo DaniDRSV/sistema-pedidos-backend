@@ -1,9 +1,11 @@
 const AppError = require('../../domain/errors/AppError');
+const { silentNotifier } = require('../../domain/ports/IOrderNotifier');
 const { OrderState } = require('../../domain/entities/OrderStateMachine');
 
 class UnassignDelivery {
-  constructor({ orderRepository }) {
+  constructor({ orderRepository, orderNotifier = silentNotifier }) {
     this.orderRepository = orderRepository;
+    this.orderNotifier = orderNotifier;
   }
 
   async execute({ orderId, requester }) {
@@ -18,7 +20,9 @@ class UnassignDelivery {
     }
 
     const updated = await this.orderRepository.clearDeliveryAssignment(order.id);
-    return updated.toResponse();
+    const response = updated.toResponse();
+    this.orderNotifier.orderUpdated(response, order.deliveryId);
+    return response;
   }
 }
 

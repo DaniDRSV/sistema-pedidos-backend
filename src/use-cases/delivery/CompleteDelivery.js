@@ -1,15 +1,17 @@
 const AppError = require('../../domain/errors/AppError');
+const { silentNotifier } = require('../../domain/ports/IOrderNotifier');
 const { OrderState } = require('../../domain/entities/OrderStateMachine');
 
 class CompleteDelivery {
-  constructor({ orderRepository }) {
+  constructor({ orderRepository, orderNotifier = silentNotifier }) {
     this.orderRepository = orderRepository;
+    this.orderNotifier = orderNotifier;
   }
 
   async execute({ orderId, deliveryId }) {
     const order = await this.orderRepository.findById(Number(orderId));
     if (!order) throw new AppError(`El pedido #${orderId} no fue encontrado.`, 404);
-    if (Number(order.deliveryId) !== Number(deliveryId)) {
+    if (!order.isAssignedTo(deliveryId)) {
       throw new AppError('Este pedido no está asignado al repartidor autenticado.', 403);
     }
 
@@ -18,7 +20,9 @@ class CompleteDelivery {
       paymentStatus: order.paymentStatus,
       notes: order.notes
     });
-    return updated.toResponse();
+    const response = updated.toResponse();
+    this.orderNotifier.orderUpdated(response);
+    return response;
   }
 }
 

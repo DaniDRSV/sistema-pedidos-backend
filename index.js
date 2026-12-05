@@ -1,5 +1,7 @@
 require('dotenv').config();
+const http = require('http');
 const express = require('express');
+const swaggerUi = require('swagger-ui-express');
 const cors = require('cors');
 
 const authRoutes = require('./src/infrastructure/web/auth.routes');
@@ -10,6 +12,13 @@ const deliveryRoutes = require('./src/infrastructure/web/delivery.routes');
 const userRoutes = require('./src/infrastructure/web/user.routes');
 const addressRoutes = require('./src/infrastructure/web/address.routes');
 const healthRoutes = require('./src/infrastructure/web/health.routes');
+const reportRoutes = require('./src/infrastructure/web/report.routes');
+const openApiDocument = require('./src/infrastructure/web/docs/openapi');
+
+// Realtime
+const createSocketServer = require('./src/infrastructure/realtime/socket.server');
+const SocketOrderNotifier = require('./src/infrastructure/realtime/socket.order.notifier');
+const logger = require('./src/infrastructure/logging/logger');
 
 // Middlewares
 const createAuthMiddleware = require('./src/infrastructure/web/middlewares/auth.middleware');
@@ -26,6 +35,7 @@ const ProductRepositoryPG = require('./src/infrastructure/database/product.repos
 const OrderRepositoryPG = require('./src/infrastructure/database/order.repository.pg');
 const UserRepositoryPG = require('./src/infrastructure/database/user.repository.pg');
 const AddressRepositoryPG = require('./src/infrastructure/database/address.repository.pg');
+const ReportRepositoryPG = require('./src/infrastructure/database/report.repository.pg');
 
 // Use Cases - Auth
 const LoginUser = require('./src/use-cases/auth/LoginUser');
@@ -58,6 +68,7 @@ const GetOrderById = require('./src/use-cases/orders/GetOrderById');
 const GetDeliveryCouriers = require('./src/use-cases/delivery/GetDeliveryCouriers');
 const GetMyDeliveryOrders = require('./src/use-cases/delivery/GetMyDeliveryOrders');
 const AssignOrderToDelivery = require('./src/use-cases/delivery/AssignOrderToDelivery');
+const AcceptDelivery = require('./src/use-cases/delivery/AcceptDelivery');
 const StartDelivery = require('./src/use-cases/delivery/StartDelivery');
 const CompleteDelivery = require('./src/use-cases/delivery/CompleteDelivery');
 const UnassignDelivery = require('./src/use-cases/delivery/UnassignDelivery');
@@ -71,6 +82,9 @@ const UpdateUser = require('./src/use-cases/users/UpdateUser');
 const ToggleUserStatus = require('./src/use-cases/users/ToggleUserStatus');
 const ToggleDeliveryAvailability = require('./src/use-cases/users/ToggleDeliveryAvailability');
 const ResetUserPassword = require('./src/use-cases/users/ResetUserPassword');
+
+// Use Cases - Reports
+const GetSalesDashboard = require('./src/use-cases/reports/GetSalesDashboard');
 
 // Use Cases - Addresses
 const GetMyAddresses = require('./src/use-cases/addresses/GetMyAddresses');
@@ -86,6 +100,7 @@ const OrderController = require('./src/infrastructure/web/order.controller');
 const DeliveryController = require('./src/infrastructure/web/delivery.controller');
 const UserController = require('./src/infrastructure/web/user.controller');
 const AddressController = require('./src/infrastructure/web/address.controller');
+const ReportController = require('./src/infrastructure/web/report.controller');
 
 const app = express();
 
@@ -99,6 +114,8 @@ const productRepository = new ProductRepositoryPG();
 const orderRepository = new OrderRepositoryPG();
 const userRepository = new UserRepositoryPG();
 const addressRepository = new AddressRepositoryPG();
+const reportRepository = new ReportRepositoryPG();
+const orderNotifier = new SocketOrderNotifier();
 const passwordHasher = new PasswordHasher();
 const tokenService = new JwtTokenService();
 const { authenticate, authorizeRoles } = createAuthMiddleware(tokenService);
@@ -124,19 +141,23 @@ const toggleProductStatus = new ToggleProductStatus({ productRepository });
 const deleteProduct = new DeleteProduct({ productRepository });
 
 // Use Cases instantiation - Orders
-const createOrder = new CreateOrder({ orderRepository });
+const createOrder = new CreateOrder({ orderRepository, orderNotifier });
 const getMyOrders = new GetMyOrders({ orderRepository });
 const getPreparationOrders = new GetPreparationOrders({ orderRepository });
-const updateOrderStatus = new UpdateOrderStatus({ orderRepository });
+const updateOrderStatus = new UpdateOrderStatus({ orderRepository, orderNotifier });
 const getOrderById = new GetOrderById({ orderRepository });
 
 // Use Cases instantiation - Delivery
 const getDeliveryCouriers = new GetDeliveryCouriers({ userRepository });
 const getMyDeliveryOrders = new GetMyDeliveryOrders({ orderRepository });
-const assignOrderToDelivery = new AssignOrderToDelivery({ orderRepository, userRepository });
-const startDelivery = new StartDelivery({ orderRepository });
-const completeDelivery = new CompleteDelivery({ orderRepository });
-const unassignDelivery = new UnassignDelivery({ orderRepository });
+const assignOrderToDelivery = new AssignOrderToDelivery({ orderRepository, userRepository, orderNotifier });
+const acceptDelivery = new AcceptDelivery({ orderRepository, orderNotifier });
+const startDelivery = new StartDelivery({ orderRepository, orderNotifier });
+const completeDelivery = new CompleteDelivery({ orderRepository, orderNotifier });
+const unassignDelivery = new UnassignDelivery({ orderRepository, orderNotifier });
+
+// Use Cases instantiation - Reports
+const getSalesDashboard = new GetSalesDashboard({ reportRepository });
 
 // Use Cases instantiation - Users
 const getUsers = new GetUsers({ userRepository });
@@ -187,6 +208,7 @@ const deliveryController = new DeliveryController({
   getDeliveryCouriers,
   getMyDeliveryOrders,
   assignOrderToDelivery,
+  acceptDelivery,
   startDelivery,
   completeDelivery,
   unassignDelivery
@@ -202,6 +224,8 @@ const userController = new UserController({
   toggleDeliveryAvailability,
   resetUserPassword
 });
+
+const reportController = new ReportController({ getSalesDashboard });
 
 const addressController = new AddressController({
   getMyAddresses,
@@ -226,12 +250,23 @@ app.use('/api/orders', orderRoutes(orderController, authenticate, authorizeRoles
 app.use('/api/deliveries', deliveryRoutes(deliveryController, authenticate, authorizeRoles));
 app.use('/api/users', userRoutes(userController, authenticate, authorizeRoles));
 app.use('/api/addresses', addressRoutes(addressController, authenticate, authorizeRoles));
+app.use('/api/reports', reportRoutes(reportController, authenticate, authorizeRoles));
 app.use('/health', healthRoutes);
+app.get('/api/docs.json', (req, res) => res.json(openApiDocument));
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument, { customSiteTitle: 'Odyssey API' }));
 
 app.use(notFoundHandler);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Servidor ejecutándose en http://localhost:${PORT}`);
+const server = http.createServer(app);
+orderNotifier.attach(createSocketServer(server, tokenService));
+
+server.on('error', (error) => {
+  logger.error('Server failed to start', { port: PORT, error });
+  process.exit(1);
+});
+
+server.listen(PORT, () => {
+  logger.info('Server started', { port: Number(PORT), docs: `http://localhost:${PORT}/api/docs` });
 });

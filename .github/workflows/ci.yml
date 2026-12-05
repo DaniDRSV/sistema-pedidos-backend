@@ -5,27 +5,83 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  backend:
+  quality:
+    name: Lint and syntax
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
+      - run: npm ci
       - name: Lint
         run: npm run lint
-
       - name: Check syntax
         run: find src tests index.js -name "*.js" -print0 | xargs -0 -n1 node --check
 
-      - name: Test
-        run: npm test
+  test:
+    name: Tests (Node ${{ matrix.node }})
+    needs: quality
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Tests with coverage
+        run: node --test --experimental-test-coverage tests/*.test.js | tee coverage.txt
+      - uses: actions/upload-artifact@v4
+        if: matrix.node == 22
+        with:
+          name: coverage-report
+          path: coverage.txt
+          retention-days: 7
+
+  security:
+    name: Dependency audit
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=high
+
+  smoke:
+    name: Production smoke test
+    needs: [test, security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.API_BASE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Render deploy and check probes
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl -fsS "$API_BASE_URL/health/ready"; then
+              curl -fsS "$API_BASE_URL/health/live"
+              curl -fsS -o /dev/null "$API_BASE_URL/api/docs.json"
+              echo "Production is ready"
+              exit 0
+            fi
+            echo "Attempt $attempt: not ready yet"
+            sleep 30
+          done
+          exit 1
