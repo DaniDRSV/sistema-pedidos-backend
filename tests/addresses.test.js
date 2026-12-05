@@ -19,12 +19,6 @@ const sampleAddress = (data = {}) => new Address({
   ...data
 });
 
-const validData = {
-  title: 'Casa',
-  addressLine: 'Residencial Las Flores, pasaje 2',
-  city: 'San Miguel'
-};
-
 const createRepository = (overrides = {}) => ({
   findAllByUserId: async () => [sampleAddress()],
   findById: async () => sampleAddress(),
