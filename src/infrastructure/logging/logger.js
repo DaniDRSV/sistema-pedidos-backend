@@ -1,3 +1,5 @@
+const requestContext = require('./requestContext');
+
 const serializeError = (error) => {
   if (!(error instanceof Error)) return error;
 
@@ -17,6 +19,7 @@ const log = (level, message, fields = {}) => {
     timestamp: new Date().toISOString(),
     level,
     message,
+    correlationId: requestContext.get().correlationId,
     ...extraFields
   }));
 };

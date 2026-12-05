@@ -1,5 +1,6 @@
 const { randomUUID } = require('crypto');
 const logger = require('../../logging/logger');
+const requestContext = require('../../logging/requestContext');
 
 const correlationMiddleware = (req, res, next) => {
   const correlationId = req.get('x-correlation-id') || randomUUID();
@@ -19,7 +20,7 @@ const correlationMiddleware = (req, res, next) => {
     });
   });
 
-  next();
+  requestContext.run({ correlationId }, next);
 };
 
 module.exports = correlationMiddleware;
