@@ -142,14 +142,13 @@ class OrderRepositoryPG extends IOrderRepository {
        ${whereClause}
        GROUP BY o.id, u.full_name, u.email, d.full_name, d.email, d.phone
        ORDER BY 
-         CASE o.status 
-           WHEN 'EN_PREPARACION' THEN 1
-           WHEN 'PREPARING' THEN 1
-           WHEN 'PAGADO' THEN 2
-           WHEN 'CREADO' THEN 3
-           WHEN 'PENDING' THEN 3 
-           WHEN 'READY' THEN 4 
-           ELSE 5 
+         CASE o.status
+           WHEN 'CREADO' THEN 1
+           WHEN 'PAGADO' THEN 1
+           WHEN 'EN_PREPARACION' THEN 2
+           WHEN 'LISTO_PARA_DESPACHO' THEN 3
+           WHEN 'EN_CAMINO' THEN 4
+           ELSE 5
          END,
          o.created_at ASC`,
       params
@@ -184,8 +183,10 @@ class OrderRepositoryPG extends IOrderRepository {
       await client.query('BEGIN');
 
       let extraSet = '';
-      if (newStatus === 'EN_PREPARACION' || newStatus === 'READY' || newStatus === 'PREPARING') {
+      if (newStatus === 'EN_PREPARACION' || newStatus === 'PREPARING') {
         extraSet += ', prepared_at = COALESCE(prepared_at, CURRENT_TIMESTAMP)';
+      } else if (newStatus === 'LISTO_PARA_DESPACHO' || newStatus === 'READY') {
+        extraSet += ', ready_at = COALESCE(ready_at, CURRENT_TIMESTAMP)';
       } else if (newStatus === 'EN_CAMINO' || newStatus === 'IN_DELIVERY') {
         extraSet += ', shipped_at = COALESCE(shipped_at, CURRENT_TIMESTAMP)';
       } else if (newStatus === 'ENTREGADO' || newStatus === 'DELIVERED') {
@@ -239,6 +240,7 @@ class OrderRepositoryPG extends IOrderRepository {
              status = $2::varchar,
              payment_status = COALESCE($3, payment_status),
              notes = COALESCE($4, notes),
+             accepted_at = NULL,
              prepared_at = CASE WHEN $2::varchar = 'EN_PREPARACION' THEN COALESCE(prepared_at, CURRENT_TIMESTAMP) ELSE prepared_at END
          WHERE id = $5
          RETURNING id`,
@@ -260,8 +262,18 @@ class OrderRepositoryPG extends IOrderRepository {
 
   async clearDeliveryAssignment(id) {
     const { rowCount } = await pool.query(
-      'UPDATE orders SET delivery_id = NULL WHERE id = $1',
+      'UPDATE orders SET delivery_id = NULL, accepted_at = NULL WHERE id = $1',
       [id]
+    );
+    return rowCount > 0 ? this.findById(id) : null;
+  }
+
+  async acceptDelivery(id, deliveryId) {
+    const { rowCount } = await pool.query(
+      `UPDATE orders
+       SET accepted_at = COALESCE(accepted_at, CURRENT_TIMESTAMP)
+       WHERE id = $1 AND delivery_id = $2`,
+      [id, deliveryId]
     );
     return rowCount > 0 ? this.findById(id) : null;
   }
@@ -288,6 +300,8 @@ class OrderRepositoryPG extends IOrderRepository {
       notes: row.notes,
       createdAt: row.created_at,
       preparedAt: row.prepared_at,
+      readyAt: row.ready_at,
+      acceptedAt: row.accepted_at,
       shippedAt: row.shipped_at,
       deliveredAt: row.delivered_at,
       cancelledAt: row.cancelled_at,

@@ -1,5 +1,6 @@
 const { calculateLine } = require('../services/pricing');
 const { OrderState, OrderStateMachine } = require('./OrderStateMachine');
+const AppError = require('../errors/AppError');
 
 class Order {
   constructor({
@@ -23,6 +24,8 @@ class Order {
     notes,
     createdAt,
     preparedAt,
+    readyAt,
+    acceptedAt,
     shippedAt,
     deliveredAt,
     cancelledAt,
@@ -53,6 +56,8 @@ class Order {
     this.notes = notes;
     this.createdAt = createdAt;
     this.preparedAt = preparedAt;
+    this.readyAt = readyAt || null;
+    this.acceptedAt = acceptedAt || null;
     this.shippedAt = shippedAt;
     this.deliveredAt = deliveredAt;
     this.cancelledAt = cancelledAt;
@@ -73,6 +78,8 @@ class Order {
       this.paymentStatus = 'PAID';
     } else if (validatedStatus === OrderState.EN_PREPARACION) {
       this.preparedAt = this.preparedAt || now;
+    } else if (validatedStatus === OrderState.LISTO_PARA_DESPACHO) {
+      this.readyAt = this.readyAt || now;
     } else if (validatedStatus === OrderState.EN_CAMINO) {
       this.shippedAt = this.shippedAt || now;
     } else if (validatedStatus === OrderState.ENTREGADO) {
@@ -94,6 +101,23 @@ class Order {
 
   startPreparation() {
     return this.transitionTo(OrderState.EN_PREPARACION);
+  }
+
+  markReady() {
+    return this.transitionTo(OrderState.LISTO_PARA_DESPACHO);
+  }
+
+  isAssignedTo(deliveryId) {
+    return this.deliveryId !== null && Number(this.deliveryId) === Number(deliveryId);
+  }
+
+  acceptDelivery() {
+    if (!this.deliveryId) throw new AppError('El pedido no tiene un repartidor asignado.', 409);
+    if (this.isTerminal() || this.status === OrderState.EN_CAMINO) {
+      throw new AppError('El pedido ya no puede aceptarse.', 409);
+    }
+    this.acceptedAt = this.acceptedAt || new Date();
+    return this;
   }
 
   dispatch() {
@@ -146,6 +170,8 @@ class Order {
       notes: this.notes,
       createdAt: this.createdAt,
       preparedAt: this.preparedAt,
+      readyAt: this.readyAt,
+      acceptedAt: this.acceptedAt,
       shippedAt: this.shippedAt,
       deliveredAt: this.deliveredAt,
       cancelledAt: this.cancelledAt,
