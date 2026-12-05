@@ -8,6 +8,7 @@ const productRoutes = require('./src/infrastructure/web/product.routes');
 const orderRoutes = require('./src/infrastructure/web/order.routes');
 const deliveryRoutes = require('./src/infrastructure/web/delivery.routes');
 const userRoutes = require('./src/infrastructure/web/user.routes');
+const addressRoutes = require('./src/infrastructure/web/address.routes');
 
 // Middlewares
 const createAuthMiddleware = require('./src/infrastructure/web/middlewares/auth.middleware');
@@ -22,6 +23,7 @@ const CategoryRepositoryPG = require('./src/infrastructure/database/category.rep
 const ProductRepositoryPG = require('./src/infrastructure/database/product.repository.pg');
 const OrderRepositoryPG = require('./src/infrastructure/database/order.repository.pg');
 const UserRepositoryPG = require('./src/infrastructure/database/user.repository.pg');
+const AddressRepositoryPG = require('./src/infrastructure/database/address.repository.pg');
 
 // Use Cases - Auth
 const LoginUser = require('./src/use-cases/auth/LoginUser');
@@ -68,6 +70,12 @@ const ToggleUserStatus = require('./src/use-cases/users/ToggleUserStatus');
 const ToggleDeliveryAvailability = require('./src/use-cases/users/ToggleDeliveryAvailability');
 const ResetUserPassword = require('./src/use-cases/users/ResetUserPassword');
 
+// Use Cases - Addresses
+const GetMyAddresses = require('./src/use-cases/addresses/GetMyAddresses');
+const CreateAddress = require('./src/use-cases/addresses/CreateAddress');
+const UpdateAddress = require('./src/use-cases/addresses/UpdateAddress');
+const DeleteAddress = require('./src/use-cases/addresses/DeleteAddress');
+
 // Controllers
 const AuthController = require('./src/infrastructure/web/auth.controller');
 const CategoryController = require('./src/infrastructure/web/category.controller');
@@ -75,6 +83,7 @@ const ProductController = require('./src/infrastructure/web/product.controller')
 const OrderController = require('./src/infrastructure/web/order.controller');
 const DeliveryController = require('./src/infrastructure/web/delivery.controller');
 const UserController = require('./src/infrastructure/web/user.controller');
+const AddressController = require('./src/infrastructure/web/address.controller');
 
 const app = express();
 
@@ -86,6 +95,7 @@ const categoryRepository = new CategoryRepositoryPG();
 const productRepository = new ProductRepositoryPG();
 const orderRepository = new OrderRepositoryPG();
 const userRepository = new UserRepositoryPG();
+const addressRepository = new AddressRepositoryPG();
 const passwordHasher = new PasswordHasher();
 const tokenService = new JwtTokenService();
 const { authenticate, authorizeRoles } = createAuthMiddleware(tokenService);
@@ -134,6 +144,12 @@ const updateUser = new UpdateUser({ userRepository });
 const toggleUserStatus = new ToggleUserStatus({ userRepository });
 const toggleDeliveryAvailability = new ToggleDeliveryAvailability({ userRepository });
 const resetUserPassword = new ResetUserPassword({ userRepository, passwordHasher });
+
+// Use Cases instantiation - Addresses
+const getMyAddresses = new GetMyAddresses({ addressRepository });
+const createAddress = new CreateAddress({ addressRepository });
+const updateAddress = new UpdateAddress({ addressRepository });
+const deleteAddress = new DeleteAddress({ addressRepository });
 
 // Controllers instantiation
 const authController = new AuthController({ loginUser, registerUser });
@@ -184,6 +200,13 @@ const userController = new UserController({
   resetUserPassword
 });
 
+const addressController = new AddressController({
+  getMyAddresses,
+  createAddress,
+  updateAddress,
+  deleteAddress
+});
+
 // Ruta raíz de prueba
 app.get('/', (req, res) => {
   res.status(200).json({
@@ -199,6 +222,7 @@ app.use('/api/products', productRoutes(productController, authenticate, authoriz
 app.use('/api/orders', orderRoutes(orderController, authenticate, authorizeRoles));
 app.use('/api/deliveries', deliveryRoutes(deliveryController, authenticate, authorizeRoles));
 app.use('/api/users', userRoutes(userController, authenticate, authorizeRoles));
+app.use('/api/addresses', addressRoutes(addressController, authenticate, authorizeRoles));
 
 app.use(notFoundHandler);
 app.use(errorHandler);
