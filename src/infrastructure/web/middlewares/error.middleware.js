@@ -1,3 +1,5 @@
+const logger = require('../../logging/logger');
+
 const ERROR_CODES = {
   400: 'VALIDATION_ERROR',
   401: 'UNAUTHORIZED',
@@ -34,7 +36,11 @@ const errorHandler = (err, req, res, next) => {
     return sendError(res, status, message);
   }
 
-  console.error(`[${req.method} ${req.originalUrl}]`, err);
+  logger.error('Unhandled request error', {
+    correlationId: req.correlationId,
+    route: req.originalUrl,
+    error: err
+  });
   return sendError(res, 500, 'Servicio no disponible temporalmente. Intente más tarde.');
 };
 
