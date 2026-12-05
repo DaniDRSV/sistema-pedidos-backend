@@ -8,10 +8,10 @@ const newOrder = (status = OrderState.CREADO) =>
 
 test('recorre el flujo completo CREADO → ENTREGADO', () => {
   const order = newOrder();
-  order.markAsPaid().startPreparation().dispatch().deliver();
+  order.markAsPaid().startPreparation().markReady().dispatch().deliver();
   assert.equal(order.status, OrderState.ENTREGADO);
   assert.equal(order.paymentStatus, 'PAID');
-  assert.ok(order.preparedAt && order.shippedAt && order.deliveredAt);
+  assert.ok(order.preparedAt && order.readyAt && order.shippedAt && order.deliveredAt);
   assert.equal(order.isTerminal(), true);
 });
 
@@ -22,6 +22,19 @@ test('pago contra entrega puede pasar de CREADO a EN_PREPARACION', () => {
 test('rechaza saltos de estado no permitidos', () => {
   assert.throws(() => newOrder().deliver(), { name: 'InvalidStateTransitionError', statusCode: 400 });
   assert.throws(() => newOrder(OrderState.PAGADO).dispatch(), { statusCode: 400 });
+});
+
+test('no sale a reparto sin pasar por listo para despacho', () => {
+  assert.throws(() => newOrder(OrderState.EN_PREPARACION).dispatch(), { statusCode: 400 });
+  assert.equal(newOrder(OrderState.LISTO_PARA_DESPACHO).dispatch().status, OrderState.EN_CAMINO);
+});
+
+test('el repartidor asignado acepta el pedido antes de salir', () => {
+  const order = new Order({ id: 1, status: OrderState.LISTO_PARA_DESPACHO, deliveryId: 7, total: 1, subtotal: 1 });
+  assert.equal(order.isAssignedTo(7), true);
+  assert.equal(order.isAssignedTo(8), false);
+  assert.ok(order.acceptDelivery().acceptedAt);
+  assert.throws(() => newOrder(OrderState.EN_PREPARACION).acceptDelivery(), { statusCode: 409 });
 });
 
 test('los estados finales no admiten cambios', () => {

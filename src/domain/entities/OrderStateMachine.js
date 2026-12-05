@@ -8,6 +8,7 @@ const OrderState = Object.freeze({
   CREADO: 'CREADO',
   PAGADO: 'PAGADO',
   EN_PREPARACION: 'EN_PREPARACION',
+  LISTO_PARA_DESPACHO: 'LISTO_PARA_DESPACHO',
   EN_CAMINO: 'EN_CAMINO',
   ENTREGADO: 'ENTREGADO',
   CANCELADO: 'CANCELADO'
@@ -28,6 +29,10 @@ const TRANSITION_TABLE = Object.freeze({
     OrderState.CANCELADO
   ],
   [OrderState.EN_PREPARACION]: [
+    OrderState.LISTO_PARA_DESPACHO,
+    OrderState.CANCELADO
+  ],
+  [OrderState.LISTO_PARA_DESPACHO]: [
     OrderState.EN_CAMINO,
     OrderState.CANCELADO
   ],
@@ -46,7 +51,7 @@ const ALIASES = Object.freeze({
   PENDING: OrderState.CREADO,
   PAID: OrderState.PAGADO,
   PREPARING: OrderState.EN_PREPARACION,
-  READY: OrderState.EN_PREPARACION,
+  READY: OrderState.LISTO_PARA_DESPACHO,
   IN_DELIVERY: OrderState.EN_CAMINO,
   DELIVERED: OrderState.ENTREGADO,
   CANCELLED: OrderState.CANCELADO
